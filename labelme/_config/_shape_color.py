@@ -28,42 +28,21 @@ def _validate_rgb(*, path: str, value: object) -> None:
         raise ValueError(f"{path} must be a list of three integers from 0 to 255")
 
 
-def validate_shape_color(*, config: object) -> None:
-    if not isinstance(config, dict):
-        raise ValueError("shape_color must be a mapping")
-    config = cast(dict[str, object], config)
-    if "mode" in config and config["mode"] not in ["auto", "uniform", "by_label"]:
-        raise ValueError(
-            "shape_color.mode must be one of 'auto', 'uniform', or 'by_label'"
-        )
-    if "auto" in config:
-        auto = config["auto"]
-        if auto is None:
-            auto = {}
-        if not isinstance(auto, dict):
-            raise ValueError("shape_color.auto must be a mapping")
-        auto = cast(dict[str, object], auto)
-        if "shift" in auto:
-            shift = auto["shift"]
-            if not isinstance(shift, int) or isinstance(shift, bool):
-                raise ValueError("shape_color.auto.shift must be an integer")
-    if "uniform" in config:
-        uniform = config["uniform"]
-        if uniform is None:
-            uniform = {}
-        if not isinstance(uniform, dict):
-            raise ValueError("shape_color.uniform must be a mapping")
-        uniform = cast(dict[str, object], uniform)
-        if "color" in uniform:
-            _validate_rgb(path="shape_color.uniform.color", value=uniform["color"])
-    if "by_label" not in config:
-        return
-    by_label = config["by_label"]
-    if by_label is None:
-        by_label = {}
-    if not isinstance(by_label, dict):
-        raise ValueError("shape_color.by_label must be a mapping")
-    by_label = cast(dict[str, object], by_label)
+
+
+def _get_optional_mapping(
+    *, config: dict[str, object], section: str
+    ) -> dict[str, object] | None:
+    if section not in config:
+        return None
+    value = config[section]
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"shape_color.{section} must be a mapping")
+    return cast(dict[str, object], value)
+
+def _validate_by_label(*, by_label: dict[str, object]) -> None:
     if "fallback" in by_label:
         _validate_rgb(path="shape_color.by_label.fallback", value=by_label["fallback"])
     if "colors" not in by_label or by_label["colors"] is None:
@@ -77,6 +56,27 @@ def validate_shape_color(*, config: object) -> None:
                 "shape_color.by_label.colors keys must be non-empty strings"
             )
         _validate_rgb(path=f"shape_color.by_label.colors.{label}", value=color)
+
+
+def validate_shape_color(*, config: object) -> None:
+    if not isinstance(config, dict):
+        raise ValueError("shape_color must be a mapping")
+    config = cast(dict[str, object], config)
+    if "mode" in config and config["mode"] not in ["auto", "uniform", "by_label"]:
+        raise ValueError(
+            "shape_color.mode must be one of 'auto', 'uniform', or 'by_label'"
+        )
+    auto = _get_optional_mapping(config=config, section="auto")
+    if auto is not None and "shift" in auto:
+        shift = auto["shift"]
+        if not isinstance(shift, int) or isinstance(shift, bool):
+            raise ValueError("shape_color.auto.shift must be an integer")
+    uniform = _get_optional_mapping(config=config, section="uniform")
+    if uniform is not None and "color" in uniform:
+        _validate_rgb(path="shape_color.uniform.color", value=uniform["color"])
+    by_label = _get_optional_mapping(config=config, section="by_label")
+    if by_label is not None:
+        _validate_by_label(by_label=by_label)
 
 
 def migrate_shape_color(*, config: dict) -> None:
