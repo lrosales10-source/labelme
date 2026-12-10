@@ -1089,3 +1089,49 @@ def test_read_label_file_raises_when_referenced_image_is_missing(
 
     assert isinstance(exc_info.value, LabelFileError)
     assert "does_not_exist.jpg" in exc_info.value.image_path
+
+
+
+@pytest.mark.parametrize(
+    ("shape_json_obj", "error_match"),
+    [
+        ({}, "label is required"),
+        ({"label": "cat"}, "points is required"),
+        ({"label": "cat", "points": [(1, 2)], "shape_type": "point"}, "points must be"),
+    ],
+    ids=["label_before_points", "points_before_shape_type", "tuple_coord_rejected"],
+)
+def test_load_shape_json_obj_validation_order_and_point_type(
+    *, shape_json_obj: dict[str, Any], error_match: str
+) -> None:
+    with pytest.raises(ValueError, match=error_match):
+        _load_shape_json_obj(shape_json_obj=shape_json_obj)
+
+
+def test_load_shape_json_obj_handles_explicit_null_optional_fields() -> None:
+    raw = {
+        "label": "cat",
+        "points": [[1, 2]],
+        "shape_type": "point",
+        "description": None,
+        "group_id": None,
+        "mask": None,
+    }
+    loaded = _load_shape_json_obj(shape_json_obj=raw)
+    assert loaded["description"] == ""
+    assert loaded["group_id"] is None
+    assert loaded["mask"] is None
+    assert raw["description"] is None
+
+
+def test_load_shape_json_obj_chains_invalid_mask_decode_error() -> None:
+    with pytest.raises(ValueError, match="mask must be base64-encoded PNG") as exc_info:
+        _load_shape_json_obj(
+            shape_json_obj={
+                "label": "cat",
+                "points": [[0, 0], [1, 1]],
+                "shape_type": "mask",
+                "mask": "not-valid-base64!!!",
+            }
+        )
+    assert isinstance(exc_info.value.__cause__, OSError | ValueError)
