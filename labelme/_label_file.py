@@ -101,6 +101,38 @@ def _require_string_field(*, shape_json_obj: dict, field_name: str) -> str:
         raise TypeError(f"{field_name} must be str: {value}")
     return value
 
+def _load_shape_points(*, shape_json_obj: dict) -> list[list[float]]:
+    POINT_COORDINATE_COUNT: Final = 2
+
+    if "points" not in shape_json_obj:
+        raise ValueError(f"points is required: {shape_json_obj}")
+    points = shape_json_obj["points"]
+    if not isinstance(points, list):
+        raise TypeError(f"points must be list: {points}")
+    if not points:
+        raise ValueError(f"points must be non-empty: {shape_json_obj}")
+    if not all(
+        isinstance(point, list)
+        and len(point) == POINT_COORDINATE_COUNT
+        and all(
+            isinstance(xy, int | float) and not isinstance(xy, bool) for xy in point
+        )
+        for point in points
+    ):
+        raise ValueError(f"points must be list of [x, y]: {points}")
+    return cast(list[list[float]], points)
+
+
+def _decode_shape_mask(*, raw_mask: object) -> NDArray[np.bool_] | None:
+    if raw_mask is None:
+        return None
+    if not isinstance(raw_mask, str):
+        raise TypeError(f"mask must be base64-encoded PNG: {raw_mask}")
+    try:
+        return _utils.img_b64_to_arr(raw_mask).astype(bool)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"mask must be base64-encoded PNG: {e}") from e
+
 
 
 
