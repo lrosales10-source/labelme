@@ -93,8 +93,48 @@ def _validate_shape_semantics(
         raise ValueError(f"mask must decode to a 2D image, got shape {mask.shape}")
 
 
-def _load_shape_json_obj(*, shape_json_obj: dict) -> ShapeDict:
+def _require_string_field(*, shape_json_obj: dict, field_name: str) -> str:
+    if field_name not in shape_json_obj:
+        raise ValueError(f"{field_name} is required: {shape_json_obj}")
+    value = shape_json_obj[field_name]
+    if not isinstance(value, str):
+        raise TypeError(f"{field_name} must be str: {value}")
+    return value
+
+def _load_shape_points(*, shape_json_obj: dict) -> list[list[float]]:
     POINT_COORDINATE_COUNT: Final = 2
+
+    if "points" not in shape_json_obj:
+        raise ValueError(f"points is required: {shape_json_obj}")
+    points = shape_json_obj["points"]
+    if not isinstance(points, list):
+        raise TypeError(f"points must be list: {points}")
+    if not points:
+        raise ValueError(f"points must be non-empty: {shape_json_obj}")
+    if not all(
+        isinstance(point, list)
+        and len(point) == POINT_COORDINATE_COUNT
+        and all(
+            isinstance(xy, int | float) and not isinstance(xy, bool) for xy in point
+        )
+        for point in points
+    ):
+        raise ValueError(f"points must be list of [x, y]: {points}")
+    return cast(list[list[float]], points)
+
+
+def _decode_shape_mask(*, raw_mask: object) -> NDArray[np.bool_] | None:
+    if raw_mask is None:
+        return None
+    if not isinstance(raw_mask, str):
+        raise TypeError(f"mask must be base64-encoded PNG: {raw_mask}")
+    try:
+        return _utils.img_b64_to_arr(raw_mask).astype(bool)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"mask must be base64-encoded PNG: {e}") from e
+
+
+def _load_shape_json_obj(*, shape_json_obj: dict) -> ShapeDict:
     SHAPE_KEYS: Final[set[str]] = {
         "label",
         "points",
@@ -106,35 +146,11 @@ def _load_shape_json_obj(*, shape_json_obj: dict) -> ShapeDict:
         "locked",
     }
 
-    if "label" not in shape_json_obj:
-        raise ValueError(f"label is required: {shape_json_obj}")
-    if not isinstance(shape_json_obj["label"], str):
-        raise TypeError(f"label must be str: {shape_json_obj['label']}")
-    label: str = shape_json_obj["label"]
-
-    if "points" not in shape_json_obj:
-        raise ValueError(f"points is required: {shape_json_obj}")
-    if not isinstance(shape_json_obj["points"], list):
-        raise TypeError(f"points must be list: {shape_json_obj['points']}")
-    if not shape_json_obj["points"]:
-        raise ValueError(f"points must be non-empty: {shape_json_obj}")
-    if not all(
-        isinstance(point, list)
-        and len(point) == POINT_COORDINATE_COUNT
-        and all(
-            isinstance(xy, int | float) and not isinstance(xy, bool) for xy in point
-        )
-        for point in shape_json_obj["points"]
-    ):
-        raise ValueError(f"points must be list of [x, y]: {shape_json_obj['points']}")
-    points: list[list[float]] = shape_json_obj["points"]
-
-    if "shape_type" not in shape_json_obj:
-        raise ValueError(f"shape_type is required: {shape_json_obj}")
-    if not isinstance(shape_json_obj["shape_type"], str):
-        raise TypeError(f"shape_type must be str: {shape_json_obj['shape_type']}")
-    shape_type: str = shape_json_obj["shape_type"]
-
+    label = _require_string_field(shape_json_obj=shape_json_obj, field_name="label")
+    points = _load_shape_points(shape_json_obj=shape_json_obj)
+    shape_type = _require_string_field(
+        shape_json_obj=shape_json_obj, field_name="shape_type"
+    )
     flags = _validate_flags(flags=shape_json_obj.get("flags"))
 
     description: str = ""
@@ -151,16 +167,7 @@ def _load_shape_json_obj(*, shape_json_obj: dict) -> ShapeDict:
             raise TypeError(f"group_id must be int: {shape_json_obj['group_id']}")
         group_id = shape_json_obj["group_id"]
 
-    mask: NDArray[np.bool_] | None = None
-    if shape_json_obj.get("mask") is not None:
-        if not isinstance(shape_json_obj["mask"], str):
-            raise TypeError(
-                f"mask must be base64-encoded PNG: {shape_json_obj['mask']}"
-            )
-        try:
-            mask = _utils.img_b64_to_arr(shape_json_obj["mask"]).astype(bool)
-        except (OSError, ValueError) as e:
-            raise ValueError(f"mask must be base64-encoded PNG: {e}") from e
+    mask = _decode_shape_mask(raw_mask=shape_json_obj.get("mask"))
 
     # Only a missing key means unlocked; a null would unlock a shape silently.
     locked: bool = False
