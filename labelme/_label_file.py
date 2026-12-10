@@ -134,104 +134,68 @@ def _decode_shape_mask(*, raw_mask: object) -> NDArray[np.bool_] | None:
         raise ValueError(f"mask must be base64-encoded PNG: {e}") from e
 
 
+def _load_shape_json_obj(*, shape_json_obj: dict) -> ShapeDict:
+    SHAPE_KEYS: Final[set[str]] = {
+        "label",
+        "points",
+        "group_id",
+        "shape_type",
+        "flags",
+        "description",
+        "mask",
+        "locked",
+    }
 
+    label = _require_string_field(shape_json_obj=shape_json_obj, field_name="label")
+    points = _load_shape_points(shape_json_obj=shape_json_obj)
+    shape_type = _require_string_field(
+        shape_json_obj=shape_json_obj, field_name="shape_type"
+    )
+    flags = _validate_flags(flags=shape_json_obj.get("flags"))
 
-# def _load_shape_json_obj(*, shape_json_obj: dict) -> ShapeDict:
-#     POINT_COORDINATE_COUNT: Final = 2
-#     SHAPE_KEYS: Final[set[str]] = {
-#         "label",
-#         "points",
-#         "group_id",
-#         "shape_type",
-#         "flags",
-#         "description",
-#         "mask",
-#         "locked",
-#     }
+    description: str = ""
+    if shape_json_obj.get("description") is not None:
+        if not isinstance(shape_json_obj["description"], str):
+            raise TypeError(f"description must be str: {shape_json_obj['description']}")
+        description = shape_json_obj["description"]
 
-#     if "label" not in shape_json_obj:
-#         raise ValueError(f"label is required: {shape_json_obj}")
-#     if not isinstance(shape_json_obj["label"], str):
-#         raise TypeError(f"label must be str: {shape_json_obj['label']}")
-#     label: str = shape_json_obj["label"]
+    group_id: int | None = None
+    if shape_json_obj.get("group_id") is not None:
+        if isinstance(shape_json_obj["group_id"], bool) or not isinstance(
+            shape_json_obj["group_id"], int
+        ):
+            raise TypeError(f"group_id must be int: {shape_json_obj['group_id']}")
+        group_id = shape_json_obj["group_id"]
 
-#     if "points" not in shape_json_obj:
-#         raise ValueError(f"points is required: {shape_json_obj}")
-#     if not isinstance(shape_json_obj["points"], list):
-#         raise TypeError(f"points must be list: {shape_json_obj['points']}")
-#     if not shape_json_obj["points"]:
-#         raise ValueError(f"points must be non-empty: {shape_json_obj}")
-#     if not all(
-#         isinstance(point, list)
-#         and len(point) == POINT_COORDINATE_COUNT
-#         and all(
-#             isinstance(xy, int | float) and not isinstance(xy, bool) for xy in point
-#         )
-#         for point in shape_json_obj["points"]
-#     ):
-#         raise ValueError(f"points must be list of [x, y]: {shape_json_obj['points']}")
-#     points: list[list[float]] = shape_json_obj["points"]
+    mask = _decode_shape_mask(raw_mask=shape_json_obj.get("mask"))
 
-#     if "shape_type" not in shape_json_obj:
-#         raise ValueError(f"shape_type is required: {shape_json_obj}")
-#     if not isinstance(shape_json_obj["shape_type"], str):
-#         raise TypeError(f"shape_type must be str: {shape_json_obj['shape_type']}")
-#     shape_type: str = shape_json_obj["shape_type"]
+    # Only a missing key means unlocked; a null would unlock a shape silently.
+    locked: bool = False
+    if "locked" in shape_json_obj:
+        if not isinstance(shape_json_obj["locked"], bool):
+            raise TypeError(f"locked must be bool: {shape_json_obj['locked']}")
+        locked = shape_json_obj["locked"]
 
-#     flags = _validate_flags(flags=shape_json_obj.get("flags"))
+    _validate_shape_semantics(shape_type=shape_type, points=points, mask=mask)
 
-#     description: str = ""
-#     if shape_json_obj.get("description") is not None:
-#         if not isinstance(shape_json_obj["description"], str):
-#             raise TypeError(f"description must be str: {shape_json_obj['description']}")
-#         description = shape_json_obj["description"]
+    other_data = {k: v for k, v in shape_json_obj.items() if k not in SHAPE_KEYS}
 
-#     group_id: int | None = None
-#     if shape_json_obj.get("group_id") is not None:
-#         if isinstance(shape_json_obj["group_id"], bool) or not isinstance(
-#             shape_json_obj["group_id"], int
-#         ):
-#             raise TypeError(f"group_id must be int: {shape_json_obj['group_id']}")
-#         group_id = shape_json_obj["group_id"]
-
-#     mask: NDArray[np.bool_] | None = None
-#     if shape_json_obj.get("mask") is not None:
-#         if not isinstance(shape_json_obj["mask"], str):
-#             raise TypeError(
-#                 f"mask must be base64-encoded PNG: {shape_json_obj['mask']}"
-#             )
-#         try:
-#             mask = _utils.img_b64_to_arr(shape_json_obj["mask"]).astype(bool)
-#         except (OSError, ValueError) as e:
-#             raise ValueError(f"mask must be base64-encoded PNG: {e}") from e
-
-#     # Only a missing key means unlocked; a null would unlock a shape silently.
-#     locked: bool = False
-#     if "locked" in shape_json_obj:
-#         if not isinstance(shape_json_obj["locked"], bool):
-#             raise TypeError(f"locked must be bool: {shape_json_obj['locked']}")
-#         locked = shape_json_obj["locked"]
-
-#     _validate_shape_semantics(shape_type=shape_type, points=points, mask=mask)
-
-#     other_data = {k: v for k, v in shape_json_obj.items() if k not in SHAPE_KEYS}
-
-#     loaded: ShapeDict = ShapeDict(
-#         label=label,
-#         points=points,
-#         shape_type=shape_type,
-#         flags=flags,
-#         description=description,
-#         group_id=group_id,
-#         mask=mask,
-#         locked=locked,
-#         other_data=other_data,
-#     )
-#     if set(loaded.keys()) != SHAPE_KEYS | {"other_data"}:
-#         raise RuntimeError(
-#             f"unexpected keys: {set(loaded.keys())} != {SHAPE_KEYS | {'other_data'}}"
-#         )
-#     return loaded
+    loaded: ShapeDict = ShapeDict(
+        label=label,
+        points=points,
+        shape_type=shape_type,
+        flags=flags,
+        description=description,
+        group_id=group_id,
+        mask=mask,
+        locked=locked,
+        other_data=other_data,
+    )
+    if set(loaded.keys()) != SHAPE_KEYS | {"other_data"}:
+        raise RuntimeError(
+            f"unexpected keys: {set(loaded.keys())} != {SHAPE_KEYS | {'other_data'}}"
+        )
+    return loaded
 
 
 def _dump_shape_to_json_obj(*, shape: ShapeDict) -> dict[str, Any]:
