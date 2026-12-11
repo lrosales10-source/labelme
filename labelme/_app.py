@@ -834,33 +834,11 @@ class MainWindow(QtWidgets.QMainWindow):
             actions=(hide_all, show_all, toggle_all, *select_neighbor_actions),
         )
 
-        zoom_widget = self._canvas_widgets.zoom_widget
-        # The fit modes sit beside the field as icon buttons; the pressed one is
-        # the active mode.
-        zoom_row = QtWidgets.QHBoxLayout()
-        zoom_row.setSpacing(0)
-        for fit_action in (fit_window, fit_selection):
-            fit_button = QtWidgets.QToolButton()
-            fit_button.setDefaultAction(fit_action)
-            fit_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-            zoom_row.addWidget(fit_button)
-        zoom_row.addWidget(zoom_widget)
-        # The caption names the active fit mode, so the toolbar shows the
-        # sticky zoom state in words.
-        self._zoom_mode_label = QtWidgets.QLabel()
-        self._zoom_mode_captions = {
-            _ZoomMode.FIT_WINDOW: self.tr("Fit to Window"),
-            _ZoomMode.FIT_SELECTION: self.tr("Fit to Selection"),
-            _ZoomMode.MANUAL_ZOOM: self.tr("Zoom"),
-        }
-        self._zoom_mode_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._zoom_mode_label.setBuddy(zoom_widget)
-        zoom_box_layout = QtWidgets.QVBoxLayout()
-        zoom_box_layout.addWidget(self._zoom_mode_label)
-        zoom_box_layout.addLayout(zoom_row)
-        zoom_widget_action = QtWidgets.QWidgetAction(image_actions)
-        zoom_widget_action.setDefaultWidget(QtWidgets.QWidget())
-        zoom_widget_action.defaultWidget().setLayout(zoom_box_layout)
+        zoom_widget_action = self._create_zoom_widget_action(
+            image_actions=image_actions,
+            fit_window=fit_window,
+            fit_selection=fit_selection,
+        )
 
         self._zoom_mode = _ZoomMode.FIT_WINDOW
 
@@ -1021,6 +999,42 @@ class MainWindow(QtWidgets.QMainWindow):
         label_model.rowsRemoved.connect(update_shapes_present_actions)
         label_model.modelReset.connect(update_shapes_present_actions)
         update_shapes_present_actions()
+
+    def _create_zoom_widget_action(
+        self,
+        *,
+        image_actions: QtGui.QActionGroup,
+        fit_window: QtGui.QAction,
+        fit_selection: QtGui.QAction,
+    ) -> QtWidgets.QWidgetAction:
+        zoom_widget = self._canvas_widgets.zoom_widget
+        # The fit modes sit beside the field as icon buttons; the pressed one is
+        # the active mode.
+        zoom_row = QtWidgets.QHBoxLayout()
+        zoom_row.setSpacing(0)
+        for fit_action in (fit_window, fit_selection):
+            fit_button = QtWidgets.QToolButton()
+            fit_button.setDefaultAction(fit_action)
+            fit_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            zoom_row.addWidget(fit_button)
+        zoom_row.addWidget(zoom_widget)
+        # The caption names the active fit mode, so the toolbar shows the
+        # sticky zoom state in words.
+        self._zoom_mode_label = QtWidgets.QLabel()
+        self._zoom_mode_captions = {
+            _ZoomMode.FIT_WINDOW: self.tr("Fit to Window"),
+            _ZoomMode.FIT_SELECTION: self.tr("Fit to Selection"),
+            _ZoomMode.MANUAL_ZOOM: self.tr("Zoom"),
+        }
+        self._zoom_mode_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._zoom_mode_label.setBuddy(zoom_widget)
+        zoom_box_layout = QtWidgets.QVBoxLayout()
+        zoom_box_layout.addWidget(self._zoom_mode_label)
+        zoom_box_layout.addLayout(zoom_row)
+        zoom_widget_action = QtWidgets.QWidgetAction(image_actions)
+        zoom_widget_action.setDefaultWidget(QtWidgets.QWidget())
+        zoom_widget_action.defaultWidget().setLayout(zoom_box_layout)
+        return zoom_widget_action
 
     def _setup_menus(self) -> _Menus:
         action = functools.partial(_utils.new_action, self)
