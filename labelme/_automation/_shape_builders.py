@@ -47,6 +47,36 @@ def _build_shape(
     )
 
 
+def _build_rectangle_shapes(*, detection: Detection) -> list[Shape]:
+    if detection.bbox is None:
+        return []
+    xmin, ymin, xmax, ymax = detection.bbox
+    return [
+        _build_shape(
+            shape_type="rectangle",
+            points=[[xmin, ymin], [xmax, ymax]],
+            mask=None,
+            label=detection.label,
+            description=detection.description,
+        )
+    ]
+
+def _build_mask_shapes(*, detection: Detection) -> list[Shape]:
+    if detection.bbox is None or detection.mask is None:
+        return []
+    if not detection.mask.any():
+        return []
+    xmin, ymin, xmax, ymax = round_bbox_to_int(bbox=detection.bbox)
+    return [
+        _build_shape(
+            shape_type="mask",
+            points=[[xmin, ymin], [xmax, ymax]],
+            mask=detection.mask,
+            label=detection.label,
+            description=detection.description,
+        )
+    ]
+
 def _build_shapes_from_detection(
     *,
     detection: Detection,
@@ -55,18 +85,7 @@ def _build_shapes_from_detection(
     polygon_detail: int,
 ) -> list[Shape]:
     if shape_type == "rectangle":
-        if detection.bbox is None:
-            return []
-        xmin, ymin, xmax, ymax = detection.bbox
-        return [
-            _build_shape(
-                shape_type="rectangle",
-                points=[[xmin, ymin], [xmax, ymax]],
-                mask=None,
-                label=detection.label,
-                description=detection.description,
-            )
-        ]
+        return _build_rectangle_shapes(detection=detection)
     if shape_type == "polygon":
         if detection.mask is None:
             return []
@@ -89,20 +108,7 @@ def _build_shapes_from_detection(
             if len(polygon) >= MIN_POLYGON_POINT_COUNT
         ]
     if shape_type == "mask":
-        if detection.bbox is None or detection.mask is None:
-            return []
-        if not detection.mask.any():
-            return []
-        xmin, ymin, xmax, ymax = round_bbox_to_int(bbox=detection.bbox)
-        return [
-            _build_shape(
-                shape_type="mask",
-                points=[[xmin, ymin], [xmax, ymax]],
-                mask=detection.mask,
-                label=detection.label,
-                description=detection.description,
-            )
-        ]
+        return _build_mask_shapes(detection=detection)
     if shape_type == "circle":
         circle = _circle_for_detection(detection=detection)
         if circle is None:
