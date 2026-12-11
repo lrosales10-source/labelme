@@ -77,31 +77,7 @@ class LabelDialog(QtWidgets.QDialog):
 
         self._create_input_widgets(text=text)
 
-        # Configure label list
-        if sort_labels:
-            self.label_list.setDragDropMode(
-                QtWidgets.QAbstractItemView.DragDropMode.NoDragDrop
-            )
-        else:
-            self.label_list.setDragDropMode(
-                QtWidgets.QAbstractItemView.DragDropMode.InternalMove
-            )
-
-        if fit_to_content["row"]:
-            self.label_list.setHorizontalScrollBarPolicy(
-                QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-            )
-        if fit_to_content["column"]:
-            self.label_list.setVerticalScrollBarPolicy(
-                QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-            )
-
-        # Set up completer bound to label_list's model
-        completer = self._make_completer(completion=completion)
-        self.edit.setCompleter(completer)
-        # Up/Down are taken before the line edit sees them so the arrow keys walk
-        # the label list while every other key keeps editing the text.
-        self.edit.installEventFilter(self)
+        self._configure_label_list(sort_labels=sort_labels, completion=completion)
 
         button_box = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok
@@ -191,6 +167,32 @@ class LabelDialog(QtWidgets.QDialog):
 
         self.label_list = QtWidgets.QListWidget()
         self.label_list.setFixedHeight(LABEL_LIST_HEIGHT)
+
+    def _configure_label_list(self, *, sort_labels: bool, completion: str) -> None:
+        if sort_labels:
+            self.label_list.setDragDropMode(
+                QtWidgets.QAbstractItemView.DragDropMode.NoDragDrop
+            )
+        else:
+            self.label_list.setDragDropMode(
+                QtWidgets.QAbstractItemView.DragDropMode.InternalMove
+            )
+
+        if self._fit_to_content["row"]:
+            self.label_list.setHorizontalScrollBarPolicy(
+                QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            )
+        if self._fit_to_content["column"]:
+            self.label_list.setVerticalScrollBarPolicy(
+                QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            )
+
+        # Set up completer bound to label_list's model
+        completer = self._make_completer(completion=completion)
+        self.edit.setCompleter(completer)
+        # Up/Down are taken before the line edit sees them so the arrow keys walk
+        # the label list while every other key keeps editing the text.
+        self.edit.installEventFilter(self)
 
     @property
     def label_history(self) -> list[str]:
