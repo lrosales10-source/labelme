@@ -30,6 +30,9 @@ class LabelDialog(QtWidgets.QDialog):
     edit_group_id: QtWidgets.QLineEdit
     edit_description: QtWidgets.QTextEdit
     label_list: QtWidgets.QListWidget
+    _flags_container: QtWidgets.QWidget
+    _flags_layout: QtWidgets.QVBoxLayout
+    _flags_scroll: QtWidgets.QScrollArea
 
     def __init__(
         self,
@@ -43,8 +46,8 @@ class LabelDialog(QtWidgets.QDialog):
         fit_to_content: dict[str, bool] | None = None,
         flags: dict[str, list[str]] | None = None,
         label_history: list[str] | None = None,
-    ) -> None:
-        LABEL_LIST_HEIGHT: Final[int] = 150
+     ) -> None:
+        
 
         super().__init__(parent)
         dialog_name = self.tr("Shape Label")
@@ -75,7 +78,42 @@ class LabelDialog(QtWidgets.QDialog):
             fit_to_content = {"row": False, "column": True}
         self._fit_to_content = fit_to_content
 
-        # Build widgets
+        self._create_input_widgets(text=text)
+
+        self._configure_label_list(sort_labels=sort_labels, completion=completion)
+
+        button_box = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel,
+        )
+        button_box.accepted.connect(self.accept)
+        button_box.rejected.connect(self.reject)
+        self._ok_button = button_box.button(
+            QtWidgets.QDialogButtonBox.StandardButton.Ok
+        )
+
+        # Build layout
+        self._build_layout(button_box=button_box, show_text_field=show_text_field)
+
+        # Connect signals
+        self.edit.textChanged.connect(self._on_text_changed)
+        self.label_list.itemSelectionChanged.connect(self._select_current_label)
+        self.label_list.itemClicked.connect(self._on_label_selected)
+        self.label_list.itemDoubleClicked.connect(self._accept_clicked_label)
+
+        # Populate initial labels
+        for label in dict.fromkeys([*(labels or []), *self._label_history]):
+            self.label_list.addItem(label)
+        if sort_labels:
+            self.label_list.sortItems()
+
+        self._refresh_ok_button()
+
+
+    def _create_input_widgets(self, *, text: str | None) -> None:
+        LABEL_LIST_HEIGHT: Final[int] = 150
+        GROUP_ID_PADDING: Final[int] = 16
+
         self.edit = QtWidgets.QLineEdit()
         self.edit.setPlaceholderText(
             self.tr("Enter object label") if text is None else text
@@ -86,7 +124,6 @@ class LabelDialog(QtWidgets.QDialog):
         self.edit_group_id = QtWidgets.QLineEdit()
         self.edit_group_id.setPlaceholderText(group_id_name)
         # Wide enough that the placeholder, in any language, is not cut off.
-        GROUP_ID_PADDING: Final[int] = 16
         self.edit_group_id.setMinimumWidth(
             self.edit_group_id.fontMetrics().horizontalAdvance(group_id_name)
             + GROUP_ID_PADDING
@@ -105,7 +142,7 @@ class LabelDialog(QtWidgets.QDialog):
         self.label_list = QtWidgets.QListWidget()
         self.label_list.setFixedHeight(LABEL_LIST_HEIGHT)
 
-        # Configure label list
+    def _configure_label_list(self, *, sort_labels: bool, completion: str) -> None:
         if sort_labels:
             self.label_list.setDragDropMode(
                 QtWidgets.QAbstractItemView.DragDropMode.NoDragDrop
@@ -115,11 +152,11 @@ class LabelDialog(QtWidgets.QDialog):
                 QtWidgets.QAbstractItemView.DragDropMode.InternalMove
             )
 
-        if fit_to_content["row"]:
+        if self._fit_to_content["row"]:
             self.label_list.setHorizontalScrollBarPolicy(
                 QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
             )
-        if fit_to_content["column"]:
+        if self._fit_to_content["column"]:
             self.label_list.setVerticalScrollBarPolicy(
                 QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
             )
@@ -131,17 +168,12 @@ class LabelDialog(QtWidgets.QDialog):
         # the label list while every other key keeps editing the text.
         self.edit.installEventFilter(self)
 
-        button_box = QtWidgets.QDialogButtonBox(
-            QtWidgets.QDialogButtonBox.StandardButton.Ok
-            | QtWidgets.QDialogButtonBox.StandardButton.Cancel,
-        )
-        button_box.accepted.connect(self.accept)
-        button_box.rejected.connect(self.reject)
-        self._ok_button = button_box.button(
-            QtWidgets.QDialogButtonBox.StandardButton.Ok
-        )
-
-        # Build layout
+    def _build_layout(
+        self,
+        *,
+        button_box: QtWidgets.QDialogButtonBox,
+        show_text_field: bool,
+    ) -> None:
         main_layout = QtWidgets.QVBoxLayout()
         self.setLayout(main_layout)
 
@@ -172,20 +204,6 @@ class LabelDialog(QtWidgets.QDialog):
         main_layout.addWidget(self._flags_scroll)
 
         main_layout.addWidget(self.edit_description)
-
-        # Connect signals
-        self.edit.textChanged.connect(self._on_text_changed)
-        self.label_list.itemSelectionChanged.connect(self._select_current_label)
-        self.label_list.itemClicked.connect(self._on_label_selected)
-        self.label_list.itemDoubleClicked.connect(self._accept_clicked_label)
-
-        # Populate initial labels
-        for label in dict.fromkeys([*(labels or []), *self._label_history]):
-            self.label_list.addItem(label)
-        if sort_labels:
-            self.label_list.sortItems()
-
-        self._refresh_ok_button()
 
     @property
     def label_history(self) -> list[str]:
