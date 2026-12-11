@@ -101,6 +101,46 @@ def _build_polygon_shapes(
         if len(polygon) >= MIN_POLYGON_POINT_COUNT
     ]
 
+
+def _build_circle_shapes(*, detection: Detection) -> list[Shape]:
+    circle = _circle_for_detection(detection=detection)
+    if circle is None:
+        return []
+    return [
+        _build_shape(
+            shape_type="circle",
+            points=[
+                [circle.cx, circle.cy],
+                [circle.cx + circle.radius, circle.cy],
+            ],
+            mask=None,
+            label=detection.label,
+            description=detection.description,
+        )
+    ]
+
+
+def _build_oriented_rectangle_shapes(
+    *, detection: Detection, image_size: tuple[int, int] | None
+) -> list[Shape]:
+    corners = _oriented_rectangle_for_detection(detection=detection)
+    if corners is not None and image_size is not None:
+        corners = _fit_oriented_rectangle_to_image(
+            corners=corners,
+            image_size=image_size,
+        )
+    if corners is None:
+        return []
+    return [
+        _build_shape(
+            shape_type="oriented_rectangle",
+            points=corners,
+            mask=None,
+            label=detection.label,
+            description=detection.description,
+        )
+    ]
+
 def _build_shapes_from_detection(
     *,
     detection: Detection,
@@ -117,39 +157,11 @@ def _build_shapes_from_detection(
     if shape_type == "mask":
         return _build_mask_shapes(detection=detection)
     if shape_type == "circle":
-        circle = _circle_for_detection(detection=detection)
-        if circle is None:
-            return []
-        return [
-            _build_shape(
-                shape_type="circle",
-                points=[
-                    [circle.cx, circle.cy],
-                    [circle.cx + circle.radius, circle.cy],
-                ],
-                mask=None,
-                label=detection.label,
-                description=detection.description,
-            )
-        ]
+        return _build_circle_shapes(detection=detection)
     if shape_type == "oriented_rectangle":
-        corners = _oriented_rectangle_for_detection(detection=detection)
-        if corners is not None and image_size is not None:
-            corners = _fit_oriented_rectangle_to_image(
-                corners=corners,
-                image_size=image_size,
-            )
-        if corners is None:
-            return []
-        return [
-            _build_shape(
-                shape_type="oriented_rectangle",
-                points=corners,
-                mask=None,
-                label=detection.label,
-                description=detection.description,
-            )
-        ]
+        return _build_oriented_rectangle_shapes(
+            detection=detection, image_size=image_size
+        )
     raise ValueError(f"Unsupported shape_type: {shape_type!r}")
 
 
