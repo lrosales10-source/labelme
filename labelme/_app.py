@@ -2625,50 +2625,13 @@ class MainWindow(QtWidgets.QMainWindow):
                 shape_dicts=annotation.shapes,
                 label_flags=self._config["label_flags"],
             )
-        t0 = time.time()
-        image = (
-            None
-            if file_list_image_path is None
-            else self._image_prefetcher.take(
-                image_path=file_list_image_path, image_data=annotation.image_data
-            )
+
+        image = self._decode_image_for_load(
+            image_or_label_path=image_or_label_path,
+            file_list_image_path=file_list_image_path,
+            image_data=annotation.image_data,
         )
         if image is None:
-            image = QtGui.QImage.fromData(annotation.image_data)
-        logger.debug("Created QImage in {:.0f}ms", (time.time() - t0) * 1000)
-
-        if image.isNull():
-            requirement = get_image_decode_requirement(image_data=annotation.image_data)
-            original_limit = QtGui.QImageReader.allocationLimit()
-            if (
-                requirement is not None
-                and max(requirement.width, requirement.height) <= RASTER_MAX_SIDE
-                and 0 < original_limit < requirement.required_mb
-            ):
-                if not self._confirm_large_image_open(
-                    requirement=requirement, limit_mb=original_limit
-                ):
-                    return False
-                try:
-                    QtGui.QImageReader.setAllocationLimit(requirement.required_mb)
-                    image = QtGui.QImage.fromData(annotation.image_data)
-                finally:
-                    QtGui.QImageReader.setAllocationLimit(original_limit)
-
-        if image.isNull():
-            extra = _make_image_too_large_message(image_data=annotation.image_data)
-            if extra is None:
-                formats = ", ".join(
-                    f"*.{fmt.toStdString()}"
-                    for fmt in QtGui.QImageReader.supportedImageFormats()
-                )
-                extra = self.tr("Allowed formats: {formats}").format(formats=formats)
-            self._show_file_open_error(
-                path=image_or_label_path,
-                file_kind="image",
-                exc=None,
-                extra=extra,
-            )
             return False
 
         # The replacement session is fully staged; only now replace the
@@ -2722,6 +2685,62 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         return True
 
+    def _decode_image_for_load(
+        self,
+        *,
+        image_or_label_path: str,
+        file_list_image_path: str | None,
+        image_data: bytes,
+    ) -> QtGui.QImage | None:
+        t0 = time.time()
+        image = (
+            None
+            if file_list_image_path is None
+            else self._image_prefetcher.take(
+                image_path=file_list_image_path, image_data=image_data
+            )
+        )
+        if image is None:
+            image = QtGui.QImage.fromData(image_data)
+        logger.debug("Created QImage in {:.0f}ms", (time.time() - t0) * 1000)
+
+        if image.isNull():
+            requirement = get_image_decode_requirement(image_data=image_data)
+            original_limit = QtGui.QImageReader.allocationLimit()
+            if (
+                requirement is not None
+                and max(requirement.width, requirement.height) <= RASTER_MAX_SIDE
+                and 0 < original_limit < requirement.required_mb
+            ):
+                if not self._confirm_large_image_open(
+                    requirement=requirement, limit_mb=original_limit
+                ):
+                    return None
+                try:
+                    QtGui.QImageReader.setAllocationLimit(requirement.required_mb)
+                    image = QtGui.QImage.fromData(image_data)
+                finally:
+                    QtGui.QImageReader.setAllocationLimit(original_limit)
+
+        if image.isNull():
+            extra = _make_image_too_large_message(image_data=image_data)
+            if extra is None:
+                formats = ", ".join(
+                    f"*.{fmt.toStdString()}"
+                    for fmt in QtGui.QImageReader.supportedImageFormats()
+                )
+                extra = self.tr("Allowed formats: {formats}").format(formats=formats)
+            self._show_file_open_error(
+                path=image_or_label_path,
+                file_kind="image",
+                exc=None,
+                extra=extra,
+            )
+            return None
+
+        return image
+    
+    
     def _restore_loaded_image_viewport(self, *, image_path: str) -> None:
             # Zoom changes the live scroll positions, so resolve the intended
             # viewport first.
