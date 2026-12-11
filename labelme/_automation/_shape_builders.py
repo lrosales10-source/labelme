@@ -77,6 +77,30 @@ def _build_mask_shapes(*, detection: Detection) -> list[Shape]:
         )
     ]
 
+def _build_polygon_shapes(
+    *, detection: Detection, polygon_detail: int
+) -> list[Shape]:
+    if detection.mask is None:
+        return []
+    polygons = compute_polygons_from_mask(
+        mask=detection.mask,
+        detail=polygon_detail,
+    )
+    if detection.bbox is not None:
+        offset = np.array([detection.bbox[0], detection.bbox[1]], dtype=np.float32)
+        polygons = [polygon + offset for polygon in polygons]
+    return [
+        _build_shape(
+            shape_type="polygon",
+            points=polygon,
+            mask=None,
+            label=detection.label,
+            description=detection.description,
+        )
+        for polygon in polygons
+        if len(polygon) >= MIN_POLYGON_POINT_COUNT
+    ]
+
 def _build_shapes_from_detection(
     *,
     detection: Detection,
@@ -87,26 +111,9 @@ def _build_shapes_from_detection(
     if shape_type == "rectangle":
         return _build_rectangle_shapes(detection=detection)
     if shape_type == "polygon":
-        if detection.mask is None:
-            return []
-        polygons = compute_polygons_from_mask(
-            mask=detection.mask,
-            detail=polygon_detail,
+        return _build_polygon_shapes(
+            detection=detection, polygon_detail=polygon_detail
         )
-        if detection.bbox is not None:
-            offset = np.array([detection.bbox[0], detection.bbox[1]], dtype=np.float32)
-            polygons = [polygon + offset for polygon in polygons]
-        return [
-            _build_shape(
-                shape_type="polygon",
-                points=polygon,
-                mask=None,
-                label=detection.label,
-                description=detection.description,
-            )
-            for polygon in polygons
-            if len(polygon) >= MIN_POLYGON_POINT_COUNT
-        ]
     if shape_type == "mask":
         return _build_mask_shapes(detection=detection)
     if shape_type == "circle":
