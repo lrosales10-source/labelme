@@ -434,38 +434,8 @@ class MainWindow(QtWidgets.QMainWindow):
             Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
         )
 
-        # lupdate does not see tr() inside f-strings, so the About text is
-        # translated before it is assembled.
-        tagline = self.tr("Image Polygonal Annotation with Python")
-        version = self.tr("Version: %s") % __version__
-        author = self.tr("Author: %s") % "Kentaro Wada"
-        homepage = self.tr("Homepage")
-        documentation = self.tr("Documentation")
-        troubleshooting = self.tr("Troubleshooting")
-        about = action(
-            text=self.tr("&About %s") % __appname__,
-            icon="phosphor/info.svg",
-            slot=functools.partial(
-                QMessageBox.about,
-                self,
-                self.tr("About %s") % __appname__,
-                f"""
-<h3>{__appname__}</h3>
-<p>{tagline}</p>
-<p>{version}</p>
-<p>{author}</p>
-<p>
-    <a href="https://labelme.io">{homepage}</a> |
-    <a href="https://labelme.io/docs">{documentation}</a> |
-    <a href="https://labelme.io/docs/troubleshoot">{troubleshooting}</a>
-</p>
-<p>
-    <a href="https://github.com/wkentaro/labelme">GitHub</a> |
-    <a href="https://x.com/labelmeai">Twitter/X</a>
-</p>
-""",
-            ),
-        )
+        about = self._create_about_action()
+ 
         save = action(
             text=self.tr("&Save"),
             slot=lambda: self._save_label_file(save_as=False),
@@ -1009,6 +979,41 @@ class MainWindow(QtWidgets.QMainWindow):
             image=image_actions,
             context_menu=context_menu,
             edit_menu=edit_menu,
+        )
+
+    def _create_about_action(self) -> QtGui.QAction:
+        # lupdate does not see tr() inside f-strings, so the About text is
+        # translated before it is assembled.
+        tagline = self.tr("Image Polygonal Annotation with Python")
+        version = self.tr("Version: %s") % __version__
+        author = self.tr("Author: %s") % "Kentaro Wada"
+        homepage = self.tr("Homepage")
+        documentation = self.tr("Documentation")
+        troubleshooting = self.tr("Troubleshooting")
+        return _utils.new_action(
+            self,
+            text=self.tr("&About %s") % __appname__,
+            icon="phosphor/info.svg",
+            slot=functools.partial(
+                QMessageBox.about,
+                self,
+                self.tr("About %s") % __appname__,
+                f"""
+                <h3>{__appname__}</h3>
+                <p>{tagline}</p>
+                <p>{version}</p>
+                <p>{author}</p>
+                <p>
+                    <a href="https://labelme.io">{homepage}</a> |
+                    <a href="https://labelme.io/docs">{documentation}</a> |
+                    <a href="https://labelme.io/docs/troubleshoot">{troubleshooting}</a>
+                </p>
+                <p>
+                    <a href="https://github.com/wkentaro/labelme">GitHub</a> |
+                    <a href="https://x.com/labelmeai">Twitter/X</a>
+                </p>
+                """,
+            ),
         )
 
     def _setup_menus(self) -> _Menus:
