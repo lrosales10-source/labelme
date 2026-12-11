@@ -30,6 +30,9 @@ class LabelDialog(QtWidgets.QDialog):
     edit_group_id: QtWidgets.QLineEdit
     edit_description: QtWidgets.QTextEdit
     label_list: QtWidgets.QListWidget
+    _flags_container: QtWidgets.QWidget
+    _flags_layout: QtWidgets.QVBoxLayout
+    _flags_scroll: QtWidgets.QScrollArea
 
     def __init__(
         self,
@@ -90,36 +93,7 @@ class LabelDialog(QtWidgets.QDialog):
         )
 
         # Build layout
-        main_layout = QtWidgets.QVBoxLayout()
-        self.setLayout(main_layout)
-
-        if show_text_field:
-            top_row = QtWidgets.QHBoxLayout()
-            top_row.addWidget(self.edit, stretch=4)
-            top_row.addWidget(self.edit_group_id, stretch=1)
-            main_layout.addLayout(top_row)
-        else:
-            self.edit.setParent(None)
-
-        main_layout.addWidget(button_box)
-        main_layout.addWidget(self.label_list)
-
-        self._flags_container = QtWidgets.QWidget()
-        self._flags_layout = QtWidgets.QVBoxLayout()
-        self._flags_layout.setContentsMargins(0, 0, 0, 0)
-        self._flags_layout.setSpacing(0)
-        self._flags_container.setLayout(self._flags_layout)
-
-        self._flags_scroll = QtWidgets.QScrollArea()
-        self._flags_scroll.setWidgetResizable(True)
-        self._flags_scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
-        self._flags_scroll.setHorizontalScrollBarPolicy(
-            QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
-        self._flags_scroll.setWidget(self._flags_container)
-        main_layout.addWidget(self._flags_scroll)
-
-        main_layout.addWidget(self.edit_description)
+        self._build_layout(button_box=button_box, show_text_field=show_text_field)
 
         # Connect signals
         self.edit.textChanged.connect(self._on_text_changed)
@@ -193,6 +167,43 @@ class LabelDialog(QtWidgets.QDialog):
         # Up/Down are taken before the line edit sees them so the arrow keys walk
         # the label list while every other key keeps editing the text.
         self.edit.installEventFilter(self)
+
+    def _build_layout(
+        self,
+        *,
+        button_box: QtWidgets.QDialogButtonBox,
+        show_text_field: bool,
+    ) -> None:
+        main_layout = QtWidgets.QVBoxLayout()
+        self.setLayout(main_layout)
+
+        if show_text_field:
+            top_row = QtWidgets.QHBoxLayout()
+            top_row.addWidget(self.edit, stretch=4)
+            top_row.addWidget(self.edit_group_id, stretch=1)
+            main_layout.addLayout(top_row)
+        else:
+            self.edit.setParent(None)
+
+        main_layout.addWidget(button_box)
+        main_layout.addWidget(self.label_list)
+
+        self._flags_container = QtWidgets.QWidget()
+        self._flags_layout = QtWidgets.QVBoxLayout()
+        self._flags_layout.setContentsMargins(0, 0, 0, 0)
+        self._flags_layout.setSpacing(0)
+        self._flags_container.setLayout(self._flags_layout)
+
+        self._flags_scroll = QtWidgets.QScrollArea()
+        self._flags_scroll.setWidgetResizable(True)
+        self._flags_scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        self._flags_scroll.setHorizontalScrollBarPolicy(
+            QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self._flags_scroll.setWidget(self._flags_container)
+        main_layout.addWidget(self._flags_scroll)
+
+        main_layout.addWidget(self.edit_description)
 
     @property
     def label_history(self) -> list[str]:
