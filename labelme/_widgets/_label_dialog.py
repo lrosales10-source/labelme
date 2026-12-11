@@ -43,8 +43,8 @@ class LabelDialog(QtWidgets.QDialog):
         fit_to_content: dict[str, bool] | None = None,
         flags: dict[str, list[str]] | None = None,
         label_history: list[str] | None = None,
-    ) -> None:
-        LABEL_LIST_HEIGHT: Final[int] = 150
+     ) -> None:
+        
 
         super().__init__(parent)
         dialog_name = self.tr("Shape Label")
@@ -75,35 +75,7 @@ class LabelDialog(QtWidgets.QDialog):
             fit_to_content = {"row": False, "column": True}
         self._fit_to_content = fit_to_content
 
-        # Build widgets
-        self.edit = QtWidgets.QLineEdit()
-        self.edit.setPlaceholderText(
-            self.tr("Enter object label") if text is None else text
-        )
-        self.edit.setAccessibleName(self.tr("Label"))
-
-        group_id_name = self.tr("Group ID")
-        self.edit_group_id = QtWidgets.QLineEdit()
-        self.edit_group_id.setPlaceholderText(group_id_name)
-        # Wide enough that the placeholder, in any language, is not cut off.
-        GROUP_ID_PADDING: Final[int] = 16
-        self.edit_group_id.setMinimumWidth(
-            self.edit_group_id.fontMetrics().horizontalAdvance(group_id_name)
-            + GROUP_ID_PADDING
-        )
-        self.edit_group_id.setAccessibleName(group_id_name)
-        self.edit_group_id.setValidator(
-            QtGui.QRegularExpressionValidator(QtCore.QRegularExpression(r"[0-9]*"))
-        )
-
-        description_name = self.tr("Description")
-        self.edit_description = QtWidgets.QTextEdit()
-        self.edit_description.setPlaceholderText(description_name)
-        self.edit_description.setAccessibleName(description_name)
-        self.edit_description.setFixedHeight(50)
-
-        self.label_list = QtWidgets.QListWidget()
-        self.label_list.setFixedHeight(LABEL_LIST_HEIGHT)
+        self._create_input_widgets(text=text)
 
         # Configure label list
         if sort_labels:
@@ -186,6 +158,39 @@ class LabelDialog(QtWidgets.QDialog):
             self.label_list.sortItems()
 
         self._refresh_ok_button()
+
+
+    def _create_input_widgets(self, *, text: str | None) -> None:
+        LABEL_LIST_HEIGHT: Final[int] = 150
+        GROUP_ID_PADDING: Final[int] = 16
+
+        self.edit = QtWidgets.QLineEdit()
+        self.edit.setPlaceholderText(
+            self.tr("Enter object label") if text is None else text
+        )
+        self.edit.setAccessibleName(self.tr("Label"))
+
+        group_id_name = self.tr("Group ID")
+        self.edit_group_id = QtWidgets.QLineEdit()
+        self.edit_group_id.setPlaceholderText(group_id_name)
+        # Wide enough that the placeholder, in any language, is not cut off.
+        self.edit_group_id.setMinimumWidth(
+            self.edit_group_id.fontMetrics().horizontalAdvance(group_id_name)
+            + GROUP_ID_PADDING
+        )
+        self.edit_group_id.setAccessibleName(group_id_name)
+        self.edit_group_id.setValidator(
+            QtGui.QRegularExpressionValidator(QtCore.QRegularExpression(r"[0-9]*"))
+        )
+
+        description_name = self.tr("Description")
+        self.edit_description = QtWidgets.QTextEdit()
+        self.edit_description.setPlaceholderText(description_name)
+        self.edit_description.setAccessibleName(description_name)
+        self.edit_description.setFixedHeight(50)
+
+        self.label_list = QtWidgets.QListWidget()
+        self.label_list.setFixedHeight(LABEL_LIST_HEIGHT)
 
     @property
     def label_history(self) -> list[str]:
