@@ -434,38 +434,8 @@ class MainWindow(QtWidgets.QMainWindow):
             Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
         )
 
-        # lupdate does not see tr() inside f-strings, so the About text is
-        # translated before it is assembled.
-        tagline = self.tr("Image Polygonal Annotation with Python")
-        version = self.tr("Version: %s") % __version__
-        author = self.tr("Author: %s") % "Kentaro Wada"
-        homepage = self.tr("Homepage")
-        documentation = self.tr("Documentation")
-        troubleshooting = self.tr("Troubleshooting")
-        about = action(
-            text=self.tr("&About %s") % __appname__,
-            icon="phosphor/info.svg",
-            slot=functools.partial(
-                QMessageBox.about,
-                self,
-                self.tr("About %s") % __appname__,
-                f"""
-<h3>{__appname__}</h3>
-<p>{tagline}</p>
-<p>{version}</p>
-<p>{author}</p>
-<p>
-    <a href="https://labelme.io">{homepage}</a> |
-    <a href="https://labelme.io/docs">{documentation}</a> |
-    <a href="https://labelme.io/docs/troubleshoot">{troubleshooting}</a>
-</p>
-<p>
-    <a href="https://github.com/wkentaro/labelme">GitHub</a> |
-    <a href="https://x.com/labelmeai">Twitter/X</a>
-</p>
-""",
-            ),
-        )
+        about = self._create_about_action()
+ 
         save = action(
             text=self.tr("&Save"),
             slot=lambda: self._save_label_file(save_as=False),
@@ -860,50 +830,15 @@ class MainWindow(QtWidgets.QMainWindow):
             ),
         )
 
-        shapes_present_actions = QtGui.QActionGroup(self)
-        shapes_present_actions.setExclusive(False)
-        shapes_present_actions.addAction(hide_all)
-        shapes_present_actions.addAction(show_all)
-        shapes_present_actions.addAction(toggle_all)
-        for select_action in select_neighbor_actions:
-            shapes_present_actions.addAction(select_action)
+        self._setup_shape_presence_actions(
+            actions=(hide_all, show_all, toggle_all, *select_neighbor_actions),
+        )
 
-        def update_shapes_present_actions() -> None:
-            shapes_present_actions.setEnabled(not self.has_no_shapes())
-
-        label_model = self._docks.label_list.model()
-        label_model.rowsInserted.connect(update_shapes_present_actions)
-        label_model.rowsRemoved.connect(update_shapes_present_actions)
-        label_model.modelReset.connect(update_shapes_present_actions)
-        update_shapes_present_actions()
-
-        zoom_widget = self._canvas_widgets.zoom_widget
-        # The fit modes sit beside the field as icon buttons; the pressed one is
-        # the active mode.
-        zoom_row = QtWidgets.QHBoxLayout()
-        zoom_row.setSpacing(0)
-        for fit_action in (fit_window, fit_selection):
-            fit_button = QtWidgets.QToolButton()
-            fit_button.setDefaultAction(fit_action)
-            fit_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-            zoom_row.addWidget(fit_button)
-        zoom_row.addWidget(zoom_widget)
-        # The caption names the active fit mode, so the toolbar shows the
-        # sticky zoom state in words.
-        self._zoom_mode_label = QtWidgets.QLabel()
-        self._zoom_mode_captions = {
-            _ZoomMode.FIT_WINDOW: self.tr("Fit to Window"),
-            _ZoomMode.FIT_SELECTION: self.tr("Fit to Selection"),
-            _ZoomMode.MANUAL_ZOOM: self.tr("Zoom"),
-        }
-        self._zoom_mode_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._zoom_mode_label.setBuddy(zoom_widget)
-        zoom_box_layout = QtWidgets.QVBoxLayout()
-        zoom_box_layout.addWidget(self._zoom_mode_label)
-        zoom_box_layout.addLayout(zoom_row)
-        zoom_widget_action = QtWidgets.QWidgetAction(image_actions)
-        zoom_widget_action.setDefaultWidget(QtWidgets.QWidget())
-        zoom_widget_action.defaultWidget().setLayout(zoom_box_layout)
+        zoom_widget_action = self._create_zoom_widget_action(
+            image_actions=image_actions,
+            fit_window=fit_window,
+            fit_selection=fit_selection,
+        )
 
         self._zoom_mode = _ZoomMode.FIT_WINDOW
 
@@ -1010,6 +945,96 @@ class MainWindow(QtWidgets.QMainWindow):
             context_menu=context_menu,
             edit_menu=edit_menu,
         )
+
+    def _create_about_action(self) -> QtGui.QAction:
+        # lupdate does not see tr() inside f-strings, so the About text is
+        # translated before it is assembled.
+        tagline = self.tr("Image Polygonal Annotation with Python")
+        version = self.tr("Version: %s") % __version__
+        author = self.tr("Author: %s") % "Kentaro Wada"
+        homepage = self.tr("Homepage")
+        documentation = self.tr("Documentation")
+        troubleshooting = self.tr("Troubleshooting")
+        return _utils.new_action(
+            self,
+            text=self.tr("&About %s") % __appname__,
+            icon="phosphor/info.svg",
+            slot=functools.partial(
+                QMessageBox.about,
+                self,
+                self.tr("About %s") % __appname__,
+                f"""
+                <h3>{__appname__}</h3>
+                <p>{tagline}</p>
+                <p>{version}</p>
+                <p>{author}</p>
+                <p>
+                    <a href="https://labelme.io">{homepage}</a> |
+                    <a href="https://labelme.io/docs">{documentation}</a> |
+                    <a href="https://labelme.io/docs/troubleshoot">{troubleshooting}</a>
+                </p>
+                <p>
+                    <a href="https://github.com/wkentaro/labelme">GitHub</a> |
+                    <a href="https://x.com/labelmeai">Twitter/X</a>
+                </p>
+                """,
+            ),
+        )
+
+    def _setup_shape_presence_actions(
+        self,
+        *,
+        actions: tuple[QtGui.QAction, ...],
+    ) -> None:
+        shapes_present_actions = QtGui.QActionGroup(self)
+        shapes_present_actions.setExclusive(False)
+        for act in actions:
+            shapes_present_actions.addAction(act)
+
+        def update_shapes_present_actions() -> None:
+            shapes_present_actions.setEnabled(not self.has_no_shapes())
+
+        label_model = self._docks.label_list.model()
+        label_model.rowsInserted.connect(update_shapes_present_actions)
+        label_model.rowsRemoved.connect(update_shapes_present_actions)
+        label_model.modelReset.connect(update_shapes_present_actions)
+        update_shapes_present_actions()
+
+    def _create_zoom_widget_action(
+        self,
+        *,
+        image_actions: QtGui.QActionGroup,
+        fit_window: QtGui.QAction,
+        fit_selection: QtGui.QAction,
+    ) -> QtWidgets.QWidgetAction:
+        zoom_widget = self._canvas_widgets.zoom_widget
+        # The fit modes sit beside the field as icon buttons; the pressed one is
+        # the active mode.
+        zoom_row = QtWidgets.QHBoxLayout()
+        zoom_row.setSpacing(0)
+        for fit_action in (fit_window, fit_selection):
+            fit_button = QtWidgets.QToolButton()
+            fit_button.setDefaultAction(fit_action)
+            fit_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            zoom_row.addWidget(fit_button)
+        zoom_row.addWidget(zoom_widget)
+        # The caption names the active fit mode, so the toolbar shows the
+        # sticky zoom state in words.
+        self._zoom_mode_label = QtWidgets.QLabel()
+        self._zoom_mode_captions = {
+            _ZoomMode.FIT_WINDOW: self.tr("Fit to Window"),
+            _ZoomMode.FIT_SELECTION: self.tr("Fit to Selection"),
+            _ZoomMode.MANUAL_ZOOM: self.tr("Zoom"),
+        }
+        self._zoom_mode_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._zoom_mode_label.setBuddy(zoom_widget)
+        zoom_box_layout = QtWidgets.QVBoxLayout()
+        zoom_box_layout.addWidget(self._zoom_mode_label)
+        zoom_box_layout.addLayout(zoom_row)
+        zoom_widget_action = QtWidgets.QWidgetAction(image_actions)
+        zoom_widget_action.setDefaultWidget(QtWidgets.QWidget())
+        zoom_widget_action.defaultWidget().setLayout(zoom_box_layout)
+        return zoom_widget_action
 
     def _setup_menus(self) -> _Menus:
         action = functools.partial(_utils.new_action, self)
