@@ -2625,50 +2625,13 @@ class MainWindow(QtWidgets.QMainWindow):
                 shape_dicts=annotation.shapes,
                 label_flags=self._config["label_flags"],
             )
-        t0 = time.time()
-        image = (
-            None
-            if file_list_image_path is None
-            else self._image_prefetcher.take(
-                image_path=file_list_image_path, image_data=annotation.image_data
-            )
+
+        image = self._decode_image_for_load(
+            image_or_label_path=image_or_label_path,
+            file_list_image_path=file_list_image_path,
+            image_data=annotation.image_data,
         )
         if image is None:
-            image = QtGui.QImage.fromData(annotation.image_data)
-        logger.debug("Created QImage in {:.0f}ms", (time.time() - t0) * 1000)
-
-        if image.isNull():
-            requirement = get_image_decode_requirement(image_data=annotation.image_data)
-            original_limit = QtGui.QImageReader.allocationLimit()
-            if (
-                requirement is not None
-                and max(requirement.width, requirement.height) <= RASTER_MAX_SIDE
-                and 0 < original_limit < requirement.required_mb
-            ):
-                if not self._confirm_large_image_open(
-                    requirement=requirement, limit_mb=original_limit
-                ):
-                    return False
-                try:
-                    QtGui.QImageReader.setAllocationLimit(requirement.required_mb)
-                    image = QtGui.QImage.fromData(annotation.image_data)
-                finally:
-                    QtGui.QImageReader.setAllocationLimit(original_limit)
-
-        if image.isNull():
-            extra = _make_image_too_large_message(image_data=annotation.image_data)
-            if extra is None:
-                formats = ", ".join(
-                    f"*.{fmt.toStdString()}"
-                    for fmt in QtGui.QImageReader.supportedImageFormats()
-                )
-                extra = self.tr("Allowed formats: {formats}").format(formats=formats)
-            self._show_file_open_error(
-                path=image_or_label_path,
-                file_kind="image",
-                exc=None,
-                extra=extra,
-            )
             return False
 
         # The replacement session is fully staged; only now replace the
@@ -2700,34 +2663,9 @@ class MainWindow(QtWidgets.QMainWindow):
             self.mark_clean()
         self._actions.delete_file.setEnabled(self.has_label_file())
         self._canvas_widgets.canvas.setEnabled(True)
-        # Zoom changes the live scroll positions, so resolve the intended
-        # viewport first.
-        target_viewport = self._viewport_states.get(self._image_path)
-        if self._config["keep_prev_scale"] and self._prev_image_path is not None:
-            target_viewport = self._viewport_states.get(self._prev_image_path)
-        # set zoom values
-        is_initial_load = not self._viewport_states
-        if target_viewport is not None:
-            self._zoom_mode = target_viewport.zoom_mode
-            if self._zoom_mode == _ZoomMode.MANUAL_ZOOM:
-                self._set_zoom(value=target_viewport.zoom_value, pos=None)
-            else:
-                self._adjust_scale()
-        elif is_initial_load or not self._config["keep_prev_scale"]:
-            self._zoom_mode = _ZoomMode.FIT_WINDOW
-            self._adjust_scale()
-        # The zoom value can be unchanged across images, so update geometry
-        # explicitly before restoring positions against the new scroll range.
-        self._apply_zoom_to_canvas()
-        # A load leaves nothing selected, so Fit to Selection shows the whole
-        # image; positions saved while zoomed to a shape no longer apply.
-        if target_viewport is not None and self._zoom_mode != _ZoomMode.FIT_SELECTION:
-            for orientation, value in target_viewport.scroll_values.items():
-                self.set_scroll_value(orientation=orientation, value=value)
-            self._canvas_widgets.canvas.reset_view_offset()
-            self._canvas_widgets.canvas.pan_view(
-                step=target_viewport.view_offset, constrain_to_center=False
-            )
+
+        self._restore_loaded_image_viewport(image_path=image_path)
+        
         self.open_brightness_contrast_dialog(
             False,  # noqa: FBT003 -- placeholder for the Qt triggered flag
             is_initial_load=True,
@@ -2746,6 +2684,92 @@ class MainWindow(QtWidgets.QMainWindow):
             (time.time() - t0_load_file) * 1000,
         )
         return True
+
+    def _decode_image_for_load(
+        self,
+        *,
+        image_or_label_path: str,
+        file_list_image_path: str | None,
+        image_data: bytes,
+    ) -> QtGui.QImage | None:
+        t0 = time.time()
+        image = (
+            None
+            if file_list_image_path is None
+            else self._image_prefetcher.take(
+                image_path=file_list_image_path, image_data=image_data
+            )
+        )
+        if image is None:
+            image = QtGui.QImage.fromData(image_data)
+        logger.debug("Created QImage in {:.0f}ms", (time.time() - t0) * 1000)
+
+        if image.isNull():
+            requirement = get_image_decode_requirement(image_data=image_data)
+            original_limit = QtGui.QImageReader.allocationLimit()
+            if (
+                requirement is not None
+                and max(requirement.width, requirement.height) <= RASTER_MAX_SIDE
+                and 0 < original_limit < requirement.required_mb
+            ):
+                if not self._confirm_large_image_open(
+                    requirement=requirement, limit_mb=original_limit
+                ):
+                    return None
+                try:
+                    QtGui.QImageReader.setAllocationLimit(requirement.required_mb)
+                    image = QtGui.QImage.fromData(image_data)
+                finally:
+                    QtGui.QImageReader.setAllocationLimit(original_limit)
+
+        if image.isNull():
+            extra = _make_image_too_large_message(image_data=image_data)
+            if extra is None:
+                formats = ", ".join(
+                    f"*.{fmt.toStdString()}"
+                    for fmt in QtGui.QImageReader.supportedImageFormats()
+                )
+                extra = self.tr("Allowed formats: {formats}").format(formats=formats)
+            self._show_file_open_error(
+                path=image_or_label_path,
+                file_kind="image",
+                exc=None,
+                extra=extra,
+            )
+            return None
+
+        return image
+    
+    
+    def _restore_loaded_image_viewport(self, *, image_path: str) -> None:
+            # Zoom changes the live scroll positions, so resolve the intended
+            # viewport first.
+            target_viewport = self._viewport_states.get(image_path)
+            if self._config["keep_prev_scale"] and self._prev_image_path is not None:
+                target_viewport = self._viewport_states.get(self._prev_image_path)
+            # set zoom values
+            is_initial_load = not self._viewport_states
+            if target_viewport is not None:
+                self._zoom_mode = target_viewport.zoom_mode
+                if self._zoom_mode == _ZoomMode.MANUAL_ZOOM:
+                    self._set_zoom(value=target_viewport.zoom_value, pos=None)
+                else:
+                    self._adjust_scale()
+            elif is_initial_load or not self._config["keep_prev_scale"]:
+                self._zoom_mode = _ZoomMode.FIT_WINDOW
+                self._adjust_scale()
+            # The zoom value can be unchanged across images, so update geometry
+            # explicitly before restoring positions against the new scroll range.
+            self._apply_zoom_to_canvas()
+            # A load leaves nothing selected, so Fit to Selection shows the whole
+            # image; positions saved while zoomed to a shape no longer apply.
+            if target_viewport is not None and self._zoom_mode != _ZoomMode.FIT_SELECTION:
+                for orientation, value in target_viewport.scroll_values.items():
+                    self.set_scroll_value(orientation=orientation, value=value)
+                self._canvas_widgets.canvas.reset_view_offset()
+                self._canvas_widgets.canvas.pan_view(
+                    step=target_viewport.view_offset, constrain_to_center=False
+                )
 
     def eventFilter(self, watched: QtCore.QObject, event: QtCore.QEvent, /) -> bool:
         if watched is self._canvas_widgets.canvas:
