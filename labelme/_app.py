@@ -830,22 +830,9 @@ class MainWindow(QtWidgets.QMainWindow):
             ),
         )
 
-        shapes_present_actions = QtGui.QActionGroup(self)
-        shapes_present_actions.setExclusive(False)
-        shapes_present_actions.addAction(hide_all)
-        shapes_present_actions.addAction(show_all)
-        shapes_present_actions.addAction(toggle_all)
-        for select_action in select_neighbor_actions:
-            shapes_present_actions.addAction(select_action)
-
-        def update_shapes_present_actions() -> None:
-            shapes_present_actions.setEnabled(not self.has_no_shapes())
-
-        label_model = self._docks.label_list.model()
-        label_model.rowsInserted.connect(update_shapes_present_actions)
-        label_model.rowsRemoved.connect(update_shapes_present_actions)
-        label_model.modelReset.connect(update_shapes_present_actions)
-        update_shapes_present_actions()
+        self._setup_shape_presence_actions(
+            actions=(hide_all, show_all, toggle_all, *select_neighbor_actions),
+        )
 
         zoom_widget = self._canvas_widgets.zoom_widget
         # The fit modes sit beside the field as icon buttons; the pressed one is
@@ -1015,6 +1002,25 @@ class MainWindow(QtWidgets.QMainWindow):
                 """,
             ),
         )
+
+    def _setup_shape_presence_actions(
+        self,
+        *,
+        actions: tuple[QtGui.QAction, ...],
+    ) -> None:
+        shapes_present_actions = QtGui.QActionGroup(self)
+        shapes_present_actions.setExclusive(False)
+        for act in actions:
+            shapes_present_actions.addAction(act)
+
+        def update_shapes_present_actions() -> None:
+            shapes_present_actions.setEnabled(not self.has_no_shapes())
+
+        label_model = self._docks.label_list.model()
+        label_model.rowsInserted.connect(update_shapes_present_actions)
+        label_model.rowsRemoved.connect(update_shapes_present_actions)
+        label_model.modelReset.connect(update_shapes_present_actions)
+        update_shapes_present_actions()
 
     def _setup_menus(self) -> _Menus:
         action = functools.partial(_utils.new_action, self)
