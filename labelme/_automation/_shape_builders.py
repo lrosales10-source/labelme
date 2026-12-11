@@ -47,6 +47,100 @@ def _build_shape(
     )
 
 
+def _build_rectangle_shapes(*, detection: Detection) -> list[Shape]:
+    if detection.bbox is None:
+        return []
+    xmin, ymin, xmax, ymax = detection.bbox
+    return [
+        _build_shape(
+            shape_type="rectangle",
+            points=[[xmin, ymin], [xmax, ymax]],
+            mask=None,
+            label=detection.label,
+            description=detection.description,
+        )
+    ]
+
+def _build_mask_shapes(*, detection: Detection) -> list[Shape]:
+    if detection.bbox is None or detection.mask is None:
+        return []
+    if not detection.mask.any():
+        return []
+    xmin, ymin, xmax, ymax = round_bbox_to_int(bbox=detection.bbox)
+    return [
+        _build_shape(
+            shape_type="mask",
+            points=[[xmin, ymin], [xmax, ymax]],
+            mask=detection.mask,
+            label=detection.label,
+            description=detection.description,
+        )
+    ]
+
+def _build_polygon_shapes(
+    *, detection: Detection, polygon_detail: int
+) -> list[Shape]:
+    if detection.mask is None:
+        return []
+    polygons = compute_polygons_from_mask(
+        mask=detection.mask,
+        detail=polygon_detail,
+    )
+    if detection.bbox is not None:
+        offset = np.array([detection.bbox[0], detection.bbox[1]], dtype=np.float32)
+        polygons = [polygon + offset for polygon in polygons]
+    return [
+        _build_shape(
+            shape_type="polygon",
+            points=polygon,
+            mask=None,
+            label=detection.label,
+            description=detection.description,
+        )
+        for polygon in polygons
+        if len(polygon) >= MIN_POLYGON_POINT_COUNT
+    ]
+
+
+def _build_circle_shapes(*, detection: Detection) -> list[Shape]:
+    circle = _circle_for_detection(detection=detection)
+    if circle is None:
+        return []
+    return [
+        _build_shape(
+            shape_type="circle",
+            points=[
+                [circle.cx, circle.cy],
+                [circle.cx + circle.radius, circle.cy],
+            ],
+            mask=None,
+            label=detection.label,
+            description=detection.description,
+        )
+    ]
+
+
+def _build_oriented_rectangle_shapes(
+    *, detection: Detection, image_size: tuple[int, int] | None
+) -> list[Shape]:
+    corners = _oriented_rectangle_for_detection(detection=detection)
+    if corners is not None and image_size is not None:
+        corners = _fit_oriented_rectangle_to_image(
+            corners=corners,
+            image_size=image_size,
+        )
+    if corners is None:
+        return []
+    return [
+        _build_shape(
+            shape_type="oriented_rectangle",
+            points=corners,
+            mask=None,
+            label=detection.label,
+            description=detection.description,
+        )
+    ]
+
 def _build_shapes_from_detection(
     *,
     detection: Detection,
@@ -55,88 +149,19 @@ def _build_shapes_from_detection(
     polygon_detail: int,
 ) -> list[Shape]:
     if shape_type == "rectangle":
-        if detection.bbox is None:
-            return []
-        xmin, ymin, xmax, ymax = detection.bbox
-        return [
-            _build_shape(
-                shape_type="rectangle",
-                points=[[xmin, ymin], [xmax, ymax]],
-                mask=None,
-                label=detection.label,
-                description=detection.description,
-            )
-        ]
+        return _build_rectangle_shapes(detection=detection)
     if shape_type == "polygon":
-        if detection.mask is None:
-            return []
-        polygons = compute_polygons_from_mask(
-            mask=detection.mask,
-            detail=polygon_detail,
+        return _build_polygon_shapes(
+            detection=detection, polygon_detail=polygon_detail
         )
-        if detection.bbox is not None:
-            offset = np.array([detection.bbox[0], detection.bbox[1]], dtype=np.float32)
-            polygons = [polygon + offset for polygon in polygons]
-        return [
-            _build_shape(
-                shape_type="polygon",
-                points=polygon,
-                mask=None,
-                label=detection.label,
-                description=detection.description,
-            )
-            for polygon in polygons
-            if len(polygon) >= MIN_POLYGON_POINT_COUNT
-        ]
     if shape_type == "mask":
-        if detection.bbox is None or detection.mask is None:
-            return []
-        if not detection.mask.any():
-            return []
-        xmin, ymin, xmax, ymax = round_bbox_to_int(bbox=detection.bbox)
-        return [
-            _build_shape(
-                shape_type="mask",
-                points=[[xmin, ymin], [xmax, ymax]],
-                mask=detection.mask,
-                label=detection.label,
-                description=detection.description,
-            )
-        ]
+        return _build_mask_shapes(detection=detection)
     if shape_type == "circle":
-        circle = _circle_for_detection(detection=detection)
-        if circle is None:
-            return []
-        return [
-            _build_shape(
-                shape_type="circle",
-                points=[
-                    [circle.cx, circle.cy],
-                    [circle.cx + circle.radius, circle.cy],
-                ],
-                mask=None,
-                label=detection.label,
-                description=detection.description,
-            )
-        ]
+        return _build_circle_shapes(detection=detection)
     if shape_type == "oriented_rectangle":
-        corners = _oriented_rectangle_for_detection(detection=detection)
-        if corners is not None and image_size is not None:
-            corners = _fit_oriented_rectangle_to_image(
-                corners=corners,
-                image_size=image_size,
-            )
-        if corners is None:
-            return []
-        return [
-            _build_shape(
-                shape_type="oriented_rectangle",
-                points=corners,
-                mask=None,
-                label=detection.label,
-                description=detection.description,
-            )
-        ]
+        return _build_oriented_rectangle_shapes(
+            detection=detection, image_size=image_size
+        )
     raise ValueError(f"Unsupported shape_type: {shape_type!r}")
 
 
